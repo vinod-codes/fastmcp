@@ -172,23 +172,29 @@ class SkillManifestProvider(Provider):
         self,
         path: str,
         manifest: SkillManifest,
-        resources: Mapping[str, Resource] | None = None,
+        resources: Mapping[str, Resource | None] | None = None,
     ) -> bool:
         """Advertise a skill only when this caller can read every file as listed.
 
         With `resources` — one `list_resources` scan for the whole list call —
         each file costs a map lookup plus the middleware access check, instead
         of a full read resolution per file. Without it, each file is resolved
-        as a read would resolve it.
+        as a read would resolve it. A file absent from the map falls back to
+        read resolution too: a transform may filter the resource catalog
+        without changing direct lookup, so a miss does not mean unreadable.
         """
         server = get_context().fastmcp
         for file_path, file in manifest.files.items():
             uri = _file_uri(path, file_path)
-            if resources is None:
+            if resources is None or uri not in resources:
                 served = await _resolve_read(server, uri)
                 may_read = _may_read
             else:
-                served = resources.get(uri)
+                served = resources[uri]
+                if served is None:
+                    # A hidden resource wins this URI: the listing drops it,
+                    # but a read stops at it instead of reaching this file.
+                    return False
                 may_read = _may_read_resolved
             if (
                 not isinstance(served, SkillFileResource)
