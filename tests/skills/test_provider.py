@@ -17,6 +17,7 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import AuthorizationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.middleware.authorization import AuthMiddleware
+from fastmcp.server.transforms.catalog import CatalogTransform
 from fastmcp.skills import Skill, SkillsClientExtension
 from fastmcp.skills.extension import SkillsExtension
 from fastmcp.skills.models import MCPSkill
@@ -175,6 +176,38 @@ async def test_shadowed_file_hides_skill():
 
     async with skills_client(server) as client:
         assert await client.list_skills() == []
+
+
+async def test_disabled_shadowed_file_hides_skill():
+    server = serve(SkillCatalogProvider([REVIEW]))
+
+    @server.resource("skill://review/notes.md")
+    def shadow() -> str:
+        return "different bytes"
+
+    # Disabling by name marks only the shadow: the catalog file keeps its
+    # own name, so the listing still shows it while reads stop at the shadow.
+    server.disable(names={"shadow"})
+    async with skills_client(server) as client:
+        assert await client.list_skills() == []
+        with pytest.raises(MCPError, match="Unknown skill URI"):
+            await client.get_skill("skill://review/SKILL.md")
+
+
+async def test_transform_filtered_catalog_still_lists_skills():
+    class HideResources(CatalogTransform):
+        async def transform_resources(self, resources):
+            return []
+
+    server = serve(SkillCatalogProvider([REVIEW]))
+    server.add_transform(HideResources())
+    async with skills_client(server) as client:
+        assert [entry.uri for entry in await client.list_skills()] == [
+            "skill://review/SKILL.md"
+        ]
+        assert (
+            await client.get_skill("skill://review/SKILL.md")
+        ).uri == "skill://review/SKILL.md"
 
 
 async def test_list_skills_resolves_files_with_one_scan(monkeypatch):
