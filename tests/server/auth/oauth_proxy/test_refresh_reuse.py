@@ -87,8 +87,8 @@ class TestRefreshTokenReuse:
             with _age_rotation(proxy_module._REFRESH_REUSE_GRACE_SECONDS + 1):
                 assert await proxy.load_refresh_token(client, old_refresh) is None
         revoke.assert_awaited_once_with(upstream.refresh_token)
-            
-        async def test_reuse_within_grace_is_only_rejected(self, jwt_verifier):
+
+    async def test_reuse_within_grace_is_only_rejected(self, jwt_verifier):
         proxy = make_proxy(jwt_verifier)
         client, old_refresh, rotated = await _rotate_once(proxy)
         assert rotated.refresh_token is not None
