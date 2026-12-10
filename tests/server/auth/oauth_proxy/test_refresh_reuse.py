@@ -88,6 +88,17 @@ class TestRefreshTokenReuse:
                 assert await proxy.load_refresh_token(client, old_refresh) is None
         revoke.assert_awaited_once_with(upstream.refresh_token)
 
+    async def test_reuse_within_grace_does_not_revoke_upstream(self, jwt_verifier):
+        proxy = make_proxy(jwt_verifier)
+        client, old_refresh, rotated = await _rotate_once(proxy)
+        assert rotated.refresh_token is not None
+
+        with patch.object(proxy, "_revoke_upstream", AsyncMock()) as revoke:
+            assert await proxy.load_refresh_token(client, old_refresh) is None
+        revoke.assert_not_awaited()
+
+        assert await _grant_alive(proxy, rotated.access_token)
+
     async def test_reuse_within_grace_is_only_rejected(self, jwt_verifier):
         proxy = make_proxy(jwt_verifier)
         client, old_refresh, rotated = await _rotate_once(proxy)
